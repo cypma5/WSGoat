@@ -1,4 +1,8 @@
 # WebSocket GOAT
+
+<img width="1254" height="1254" alt="2f008f22-1dd9-4326-b1e5-ac521bba8562" src="https://github.com/user-attachments/assets/26fad721-b0e4-48fb-b428-cde645017601" />
+
+
 A deliberately vulnerable, Dockerized WebSocket application designed for learning and practicing WebSocket security testing in a controlled environment.
 
 The lab implements a realistic web application with authentication, private messaging, user profiles, and multiple WebSocket endpoints. Each feature provides an opportunity to study how WebSocket-specific vulnerabilities arise when authentication, authorization, and application-level security controls are incorrectly implemented.
@@ -28,6 +32,9 @@ User B:
 - password `password123`
 
 Each account receives an 8-character user code.
+
+## Guide
+I wrote a [walkthough](https://blog.oussmess.me/posts/websockets-for-bug-hunters/) of the bugs in the lab, and it will be updated regularily.
 
 Enter Bob's code from Alice's session. Enter Alice's code from Bob's session.
 The two clients will join the same conversation.
