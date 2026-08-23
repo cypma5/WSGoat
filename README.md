@@ -37,5 +37,5 @@ Enter Bob's code from Alice's session. Enter Alice's code from Bob's session.
 The two clients will join the same conversation.
 
 ## Guide
-I wrote a [walkthough](https://blog.oussmess.me/posts/websockets-for-bug-hunters/) of the bugs in the lab, and it will be updated regularily.
+I wrote a [walkthough](https://blog.oussmess.me/posts/websockets-for-bug-hunters/) of the bugs present in the lab, and it will be updated regularily.
 
