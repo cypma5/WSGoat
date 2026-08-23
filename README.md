@@ -33,8 +33,9 @@ User B:
 
 Each account receives an 8-character user code.
 
+Enter Bob's code from Alice's session. Enter Alice's code from Bob's session.
+The two clients will join the same conversation.
+
 ## Guide
 I wrote a [walkthough](https://blog.oussmess.me/posts/websockets-for-bug-hunters/) of the bugs in the lab, and it will be updated regularily.
 
-Enter Bob's code from Alice's session. Enter Alice's code from Bob's session.
-The two clients will join the same conversation.
