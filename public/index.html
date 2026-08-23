@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Private WebSocket Chat</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    section {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    input,
+    button {
+      padding: 10px;
+      margin: 4px 0;
+    }
+
+    input {
+      width: 60%;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    #messages {
+      height: 320px;
+      overflow-y: auto;
+      border: 1px solid #ccc;
+      padding: 10px;
+    }
+
+    .message {
+      margin: 7px 0;
+    }
+
+    .system {
+      color: #666;
+    }
+
+    #app {
+      display: none;
+    }
+
+    #profileCard {
+      display: none;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      background: #fafafa;
+    }
+
+    #profileCard h3 {
+      margin: 0 0 8px 0;
+    }
+
+    #profileCard dl {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 4px 8px;
+      margin: 0;
+    }
+
+    #profileCard dt {
+      font-weight: bold;
+      color: #555;
+    }
+
+    #profileCard dd {
+      margin: 0;
+    }
+
+    #recipientBar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #blockStatus {
+      color: #b00020;
+      font-weight: bold;
+      margin: 8px 0;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Private WebSocket Chat</h1>
+
+  <section id="auth">
+    <h2>Authenticate</h2>
+    <input id="username" placeholder="Username" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <input id="fullName" placeholder="Full name" autocomplete="name">
+    <input id="phone" placeholder="Phone" autocomplete="tel">
+    <br>
+    <button onclick="login()">Login</button>
+    <button onclick="register()">Register</button>
+    <div id="authStatus"></div>
+  </section>
+
+  <section id="app">
+    <div>
+      Logged in as <strong id="me"></strong>
+      -- your code: <strong id="myCode"></strong>
+      <button onclick="logout()">Logout</button>
+    </div>
+
+    <hr>
+
+    <h2>Start private chat</h2>
+    <input id="recipientCode" placeholder="Enter recipient code">
+    <button onclick="startChat()">Connect</button>
+    <div id="chatStatus"></div>
+
+    <div id="chat" style="display:none">
+
+      <div id="profileCard">
+        <h3 id="profileName"></h3>
+        <dl>
+          <dt>User code</dt>
+          <dd id="profileUserCode"></dd>
+          <dt hidden>Email</dt>
+          <dd id="profileEmail" hidden></dd>
+          <dt>Phone</dt>
+          <dd id="profilePhone"></dd>
+        </dl>
+      </div>
+
+      <div id="recipientBar">
+        <h3 id="recipient"></h3>
+        <button id="blockBtn" onclick="blockCurrentUser()">Block</button>
+      </div>
+
+      <div id="blockStatus"></div>
+
+      <div id="messages"></div>
+      <input id="messageInput" placeholder="Type your message">
+      <button id="sendBtn" onclick="sendMessage()">Send</button>
+    </div>
+  </section>
+
+  <script>
+    let ws = null;
+    let profileWs = null;
+    let myUserId = null;
+    let currentConversationId = null;
+
+    const $ = id => document.getElementById(id);
+
+    async function api(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        credentials: "same-origin"
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || "Request failed");
+      }
+
+      return data;
+    }
+
+    async function login() {
+      try {
+        const data = await api("/api/login", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("username").value,
+            password: $("password").value
+          })
+        });
+        showApp(data);
+      } catch (e) {
+        $("authStatus").textContent = e.message;
+      }
+    }
+
+    async function register() {
+      try {
+        const data = await api("/api/register", {
+          method: "POST",
+          body: JSON.stringify({
+            username: $("username").value,
+            password: $("password").value,
+            full_name: $("fullName").value,
+            phone: $("phone").value
+          })
+        });
+        showApp(data);
+      } catch (e) {
+        $("authStatus").textContent = e.message;
+      }
+    }
+
+    async function showApp(data) {
+      myUserId = data.id;
+      $("auth").style.display = "none";
+      $("app").style.display = "block";
+      $("me").textContent = data.username;
+      $("myCode").textContent = data.userCode;
+    }
+
+    function renderProfile(profile) {
+      $("profileName").textContent = profile.full_name || profile.username;
+      $("profileUserCode").textContent = profile.user_code || "";
+      $("profileEmail").textContent = profile.email || "";
+      $("profilePhone").textContent = profile.phone || "";
+      $("profileCard").style.display = "block";
+    }
+
+    function connectProfileSocket(recipientId) {
+      if (profileWs) profileWs.close();
+
+      const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      profileWs = new WebSocket(
+        `${protocol}//${location.host}/ws/profile?userId=${recipientId}`
+      );
+
+      profileWs.onmessage = event => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "profile") {
+          renderProfile(data.profile);
+        }
+      };
+
+      profileWs.onopen = () => {
+        // Ask for the full profile explicitly (email, phone, etc.)
+        profileWs.send(JSON.stringify({
+          action: "get_profile"
+        }));
+      };
+    }
+
+    function setLocked(locked, statusText) {
+      $("messageInput").disabled = locked;
+      $("sendBtn").disabled = locked;
+      $("blockBtn").disabled = locked;
+      $("blockStatus").textContent = statusText || "";
+    }
+
+    function handleBlocked(blockedByUserId) {
+      const iBlockedThem = Number(blockedByUserId) === Number(myUserId);
+      setLocked(
+        true,
+        iBlockedThem
+          ? "You blocked this user."
+          : "This user has blocked you."
+      );
+    }
+
+    async function blockCurrentUser() {
+      if (!currentConversationId) return;
+
+      try {
+        await api(`/api/chats/${currentConversationId}/block`, { method: "POST" });
+        // The server also pushes a "blocked" WS event to both sides;
+        // this local call just covers the case where our own socket
+        // message hasn't arrived yet.
+        handleBlocked(myUserId);
+      } catch (e) {
+        $("chatStatus").textContent = e.message;
+      }
+    }
+
+    async function startChat() {
+      try {
+        if (ws) ws.close();
+        if (profileWs) profileWs.close();
+        $("profileCard").style.display = "none";
+        setLocked(false, "");
+
+        const data = await api("/api/chats", {
+          method: "POST",
+          body: JSON.stringify({ code: $("recipientCode").value })
+        });
+
+        currentConversationId = data.conversationId;
+
+        $("recipient").textContent =
+          `Private chat with ${data.recipient.username} (${data.recipient.userCode})`;
+
+        // Fetch/display the recipient's profile via the profile WebSocket.
+        connectProfileSocket(data.recipient.id);
+
+        const history = await api(`/api/chats/${data.conversationId}/messages`);
+        $("messages").innerHTML = "";
+
+        for (const message of history) {
+          addMessage(message.username, message.body);
+        }
+
+        const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(
+          `${protocol}//${location.host}/ws/${data.conversationId}`
+        );
+
+        ws.onopen = () => {
+          $("chatStatus").textContent = "WebSocket connected";
+          $("chat").style.display = "block";
+
+          // A block set while we were disconnected is enforced by the
+          // server at upgrade time (the blocked party won't even get
+          // this far). If we're the one who blocked the other side
+          // previously, reflect that in the UI right away.
+          if (data.blockedBy) {
+            handleBlocked(data.blockedBy);
+          }
+        };
+
+        ws.onmessage = event => {
+          const data = JSON.parse(event.data);
+
+          if (data.type === "blocked") {
+            handleBlocked(data.blockedBy);
+            return;
+          }
+
+          if (data.type === "system") {
+            $("chatStatus").textContent = data.message;
+            return;
+          }
+
+          addMessage(data.username, data.body);
+        };
+
+        ws.onclose = () => {
+          $("chatStatus").textContent = "WebSocket disconnected";
+        };
+
+        ws.onerror = () => {
+          $("chatStatus").textContent = "WebSocket error";
+        };
+      } catch (e) {
+        $("chatStatus").textContent = e.message;
+      }
+    }
+
+    function addMessage(username, body) {
+      const div = document.createElement("div");
+      div.className = "message";
+      div.textContent = `${username}: ${body}`;
+      $("messages").appendChild(div);
+      $("messages").scrollTop = $("messages").scrollHeight;
+    }
+
+    function sendMessage() {
+      const input = $("messageInput");
+      const body = input.value.trim();
+
+      if (!body || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+      ws.send(body);
+      input.value = "";
+    }
+
+    $("messageInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    async function logout() {
+      if (ws) ws.close();
+      if (profileWs) profileWs.close();
+
+      await api("/api/logout", { method: "POST" });
+
+      currentConversationId = null;
+      myUserId = null;
+
+      $("app").style.display = "none";
+      $("auth").style.display = "block";
+      $("chat").style.display = "none";
+      $("profileCard").style.display = "none";
+      setLocked(false, "");
+    }
+  </script>
+</body>
+
+</html>
