@@ -38,7 +38,10 @@ The two clients will join the same conversation.
 
 ## Guide
 I wrote a [walkthough](https://blog.oussmess.me/posts/websockets-for-bug-hunters/) of the bugs present in the lab, and it will be updated regularily.
+
 I also encourage you to watch this talk from OWASP: https://www.youtube.com/watch?v=bMFP71UAbPo
+
+and this video from BBRE: https://www.youtube.com/watch?v=97gPr9FdXzE
 
 ## References
 https://websocket.org/guides/authentication/
