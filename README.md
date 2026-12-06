@@ -9,6 +9,57 @@ The lab implements a realistic web application with authentication, private mess
 
 ## Start
 
+
+```bash
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: wsgoat
+      POSTGRES_PASSWORD: wsgoat
+      POSTGRES_DB: wsgoat
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Ключевая строка: монтируем init.sql в директорию автоматической инициализации
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wsgoat -d wsgoat"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - wsgoat_net
+
+  wsgoat:
+    image: cypma5/wsgoat:1.0.0
+    container_name: wsgoat
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - PGHOST=db
+      - PGPORT=5432
+      - PGUSER=wsgoat
+      - PGPASSWORD=wsgoat
+      - PGDATABASE=wsgoat
+      - DATABASE_URL=postgres://wsgoat:wsgoat@db:5432/wsgoat
+    networks:
+      - wsgoat_net
+
+volumes:
+  postgres_data:
+
+networks:
+  wsgoat_net:
+    driver: bridge
+
+```
+
+
+
 ```bash
 docker compose up --build
 ```
